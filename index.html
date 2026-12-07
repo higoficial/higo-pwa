@@ -1,0 +1,438 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HiGO | Movilidad & Delivery VIP</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0b0d12" />
+  <!-- Supabase & Leaflet Mapas Gratis -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #151922;
+      --border: #252b38;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --red: #e63946;
+      --green: #10b981;
+      --gold: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    .container { max-width: 480px; margin: 0 auto; padding: 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 0 16px; border-bottom: 1px solid var(--border); }
+    .brand { font-size: 28px; font-weight: 900; letter-spacing: -1px; display: flex; align-items: center; gap: 8px; }
+    .brand .hi { color: #ffffff; }
+    .brand .go { color: var(--red); }
+    .badge { background: #1e2430; border: 1px solid var(--border); padding: 6px 10px; border-radius: 99px; font-size: 12px; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 14px; }
+    .card h2 { margin: 0 0 10px; font-size: 16px; color: #fff; }
+    #mapa { width: 100%; height: 260px; border-radius: 12px; border: 1px solid var(--border); z-index: 1; }
+    .map-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .btn-mini { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: #0f131a; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn-mini.active-pin { border-color: var(--green); color: var(--green); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .tab { padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: #0f131a; color: var(--muted); font-weight: 700; cursor: pointer; text-align: center; }
+    .tab.active { background: var(--red); color: #fff; border-color: var(--red); }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+    input { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border); background: #0f131a; color: #fff; font-size: 14px; }
+    .search-row { display: flex; gap: 6px; }
+    .search-row button { padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: #1e2430; color: #fff; font-weight: 700; cursor: pointer; }
+    .price-box { display: flex; justify-content: space-between; align-items: center; background: #0f131a; border: 1px solid var(--border); padding: 14px; border-radius: 12px; margin-top: 14px; }
+    .price-val { font-size: 26px; font-weight: 900; color: var(--green); }
+    .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-weight: 800; font-size: 15px; cursor: pointer; margin-top: 14px; }
+    .btn-primary { background: var(--red); color: #fff; }
+    .progress-bg { width: 100%; height: 10px; background: #0f131a; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--red)); width: 0%; transition: width 0.4s; }
+    .driver-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #0f131a; border: 1px solid var(--border); border-radius: 12px; margin-top: 8px; }
+    .driver-item.padrino { border-color: var(--gold); }
+    .small { font-size: 12px; color: var(--muted); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand"><span class="hi">Hi</span><span class="go">GO</span></div>
+      <div class="badge" id="badgeCelula">Célula G-01</div>
+    </header>
+
+    <!-- MAPA GPS INTERACTIVO -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h2 style="margin:0;">1. Marca tu Ruta en el Mapa</h2>
+        <span class="small" id="distanciaBadge" style="color:var(--green); font-weight:700;">0.0 km</span>
+      </div>
+      <div id="mapa"></div>
+      <div class="map-actions">
+        <button class="btn-mini" onclick="usarMiGPS()">📍 Usar mi GPS actual</button>
+        <button class="btn-mini active-pin" id="btnModoPin" onclick="alternarModoPin()">🎯 Toque: Fijar Destino</button>
+      </div>
+
+      <label>Punto de Recogida (Origen)</label>
+      <div class="search-row">
+        <input type="text" id="origenTexto" placeholder="Ej: Sambil Maracaibo" />
+        <button onclick="buscarDireccion('origen')">Buscar</button>
+      </div>
+
+      <label>Destino</label>
+      <div class="search-row">
+        <input type="text" id="destinoTexto" placeholder="Ej: Vereda del Lago" />
+        <button onclick="buscarDireccion('destino')">Buscar</button>
+      </div>
+    </div>
+
+    <!-- TARJETA DE MILLAS Y CUPONES -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0;">Tus Millas HiGO</h2>
+        <span class="small" id="cuponesBadge" style="color:var(--gold); font-weight:700;">0 cupones gratis</span>
+      </div>
+      <div class="progress-bg"><div class="progress-fill" id="barraMillas"></div></div>
+      <div style="display:flex; justify-content:space-between;" class="small">
+        <span id="textoMillas">0.00 / 300.00 mi</span>
+        <span>Reset: día 1 de cada mes</span>
+      </div>
+      <div id="zonaCanje" class="hidden" style="margin-top:10px;">
+        <label style="display:flex; align-items:center; gap:8px; color:var(--gold); cursor:pointer;">
+          <input type="checkbox" id="usarCuponCheck" style="width:auto;" onchange="recalcularTarifa()" />
+          Usar 1 cupón gratis (viajes menores a 10 km)
+        </label>
+      </div>
+    </div>
+
+    <!-- SOLICITUD DE SERVICIO -->
+    <div class="card">
+      <h2>2. Elige Unidad y Confirma</h2>
+      <div class="tabs">
+        <div class="tab active" id="tabCarro" onclick="cambiarCategoria('carro')">🚗 Carro ($0.30/km)</div>
+        <div class="tab" id="tabMoto" onclick="cambiarCategoria('moto')">🏍️ Moto ($0.20/km)</div>
+      </div>
+
+      <label>Tu Nombre</label>
+      <input type="text" id="pasajeroNombre" placeholder="Ej: Carlos Pérez" />
+
+      <label>Tu WhatsApp (ej: 584121234567)</label>
+      <input type="tel" id="pasajeroTel" placeholder="58412..." onchange="cargarPerfilPasajero()" />
+
+      <div class="price-box">
+        <div>
+          <div class="small" id="detalleTarifa">Marca origen y destino en el mapa</div>
+          <div class="small" id="millasGanar">+0.00 millas al completar</div>
+        </div>
+        <div class="price-val" id="precioTotal">$2.80</div>
+      </div>
+
+      <button class="btn btn-primary" onclick="solicitarServicio()">Pedir HiGO por WhatsApp</button>
+    </div>
+
+    <!-- CONDUCTORES DISPONIBLES -->
+    <div class="card">
+      <h2>Conductores en Cola Justa</h2>
+      <div id="listaConductores" class="small">Cargando unidades...</div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://mxsskvbdrxashpjaicuk.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_L7kNww-d5YJTVfOk1tp98g_ciSBgFND';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let categoriaActual = 'carro';
+    let codigoCelula = 'G-01';
+    let refPadrino = new URLSearchParams(window.location.search).get('ref') || localStorage.getItem('higo_padrino') || '';
+    if (refPadrino) {
+      localStorage.setItem('higo_padrino', refPadrino);
+      codigoCelula = refPadrino.split('-').slice(0, 2).join('-') || 'G-01';
+    }
+    document.getElementById('badgeCelula').innerText = `Célula ${codigoCelula}`;
+
+    let conductoresCache = [];
+    let cuponesDisponibles = 0;
+    let distanciaKmActual = 0;
+
+    // Coordenadas iniciales (Maracaibo centro)
+    let origenCoords = { lat: 10.6545, lng: -71.6345 };
+    let destinoCoords = null;
+    let modoPin = 'destino';
+
+    const mapa = L.map('mapa').setView([origenCoords.lat, origenCoords.lng], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    }).addTo(mapa);
+
+    let markerOrigen = L.marker([origenCoords.lat, origenCoords.lng], { draggable: true }).addTo(mapa).bindPopup('🟢 Punto de Recogida');
+    let markerDestino = null;
+    let lineaRuta = null;
+
+    markerOrigen.on('dragend', () => {
+      const pos = markerOrigen.getLatLng();
+      origenCoords = { lat: pos.lat, lng: pos.lng };
+      actualizarTextoDesdeCoords(pos.lat, pos.lng, 'origen');
+      calcularRutaReal();
+    });
+
+    mapa.on('click', (e) => {
+      if (modoPin === 'origen') {
+        fijarOrigen(e.latlng.lat, e.latlng.lng);
+      } else {
+        fijarDestino(e.latlng.lat, e.latlng.lng);
+      }
+    });
+
+    function alternarModoPin() {
+      modoPin = modoPin === 'destino' ? 'origen' : 'destino';
+      document.getElementById('btnModoPin').innerText = modoPin === 'destino' ? '🎯 Toque: Fijar Destino' : '🟢 Toque: Fijar Origen';
+    }
+
+    function fijarOrigen(lat, lng) {
+      origenCoords = { lat, lng };
+      markerOrigen.setLatLng([lat, lng]);
+      actualizarTextoDesdeCoords(lat, lng, 'origen');
+      calcularRutaReal();
+    }
+
+    function fijarDestino(lat, lng) {
+      destinoCoords = { lat, lng };
+      if (!markerDestino) {
+        markerDestino = L.marker([lat, lng], { draggable: true }).addTo(mapa).bindPopup('🔴 Destino');
+        markerDestino.on('dragend', () => {
+          const pos = markerDestino.getLatLng();
+          destinoCoords = { lat: pos.lat, lng: pos.lng };
+          actualizarTextoDesdeCoords(pos.lat, pos.lng, 'destino');
+          calcularRutaReal();
+        });
+      } else {
+        markerDestino.setLatLng([lat, lng]);
+      }
+      actualizarTextoDesdeCoords(lat, lng, 'destino');
+      calcularRutaReal();
+    }
+
+    function usarMiGPS() {
+      if (!navigator.geolocation) return alert('Tu navegador no soporta GPS.');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          mapa.setView([latitude, longitude], 15);
+          fijarOrigen(latitude, longitude);
+        },
+        () => alert('Activa el permiso de ubicación en tu teléfono para detectar tu GPS.'),
+        { enableHighAccuracy: true }
+      );
+    }
+
+    async function actualizarTextoDesdeCoords(lat, lng, tipo) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+        const data = await res.json();
+        const dir = data.display_name ? data.display_name.split(',').slice(0, 3).join(',') : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        document.getElementById(tipo === 'origen' ? 'origenTexto' : 'destinoTexto').value = dir;
+      } catch (e) {}
+    }
+
+    async function buscarDireccion(tipo) {
+      const texto = document.getElementById(tipo === 'origen' ? 'origenTexto' : 'destinoTexto').value.trim();
+      if (!texto) return;
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(texto + ', Maracaibo, Venezuela')}&limit=1`);
+      const data = await res.json();
+      if (data && data[0]) {
+        const lat = parseFloat(data[0].lat);
+        const lng = parseFloat(data[0].lon);
+        mapa.setView([lat, lng], 15);
+        if (tipo === 'origen') fijarOrigen(lat, lng);
+        else fijarDestino(lat, lng);
+      } else {
+        alert('No se encontró esa dirección exacta. Puedes tocar directamente el punto en el mapa.');
+      }
+    }
+
+    async function calcularRutaReal() {
+      if (!origenCoords || !destinoCoords) return;
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${origenCoords.lng},${origenCoords.lat};${destinoCoords.lng},${destinoCoords.lat}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.routes && data.routes[0]) {
+          const ruta = data.routes[0];
+          distanciaKmActual = parseFloat((ruta.distance / 1000).toFixed(2));
+          document.getElementById('distanciaBadge').innerText = `${distanciaKmActual} km`;
+
+          if (lineaRuta) mapa.removeLayer(lineaRuta);
+          lineaRuta = L.geoJSON(ruta.geometry, { style: { color: '#e63946', weight: 5 } }).addTo(mapa);
+          mapa.fitBounds(lineaRuta.getBounds(), { padding: [30, 30] });
+          recalcularTarifa();
+        }
+      } catch (e) {}
+    }
+
+    function cambiarCategoria(cat) {
+      categoriaActual = cat;
+      document.getElementById('tabCarro').classList.toggle('active', cat === 'carro');
+      document.getElementById('tabMoto').classList.toggle('active', cat === 'moto');
+      recalcularTarifa();
+      cargarConductores();
+    }
+
+    function recalcularTarifa() {
+      const km = distanciaKmActual;
+      const usarCupon = document.getElementById('usarCuponCheck').checked;
+      let total = 0;
+      let detalle = '';
+
+      if (categoriaActual === 'carro') {
+        const calc = km * 0.30;
+        total = Math.max(2.80, calc);
+        detalle = calc <= 2.80 ? 'Mínima Carro ($2.80)' : `${km} km × $0.30/km`;
+      } else {
+        const calc = km * 0.20;
+        total = Math.max(1.50, calc);
+        detalle = calc <= 1.50 ? 'Mínima Moto ($1.50)' : `${km} km × $0.20/km`;
+      }
+
+      if (usarCupon && km > 0 && km < 10 && cuponesDisponibles > 0) {
+        total = 0;
+        detalle = '🎉 CUPÓN GRATIS APLICADO (< 10 km)';
+        document.getElementById('millasGanar').innerText = '+0.00 millas (viaje canjeado)';
+      } else {
+        if (usarCupon && km >= 10) {
+          alert('El cupón gratis solo aplica para distancias menores a 10 km.');
+          document.getElementById('usarCuponCheck').checked = false;
+        }
+        const millas = (km * 0.621371).toFixed(2);
+        document.getElementById('millasGanar').innerText = `+${millas} millas al completar`;
+      }
+
+      document.getElementById('detalleTarifa').innerText = detalle;
+      document.getElementById('precioTotal').innerText = `$${total.toFixed(2)}`;
+    }
+
+    async function cargarConductores() {
+      const { data, error } = await db.rpc('obtener_choferes_disponibles', {
+        p_codigo_celula: codigoCelula,
+        p_categoria: categoriaActual
+      });
+      const cont = document.getElementById('listaConductores');
+      if (error || !data || data.length === 0) {
+        cont.innerHTML = `<div class="small" style="margin-top:8px;">No hay unidades activas en ${categoriaActual} ahora mismo.</div>`;
+        conductoresCache = [];
+        return;
+      }
+      conductoresCache = data;
+      cont.innerHTML = data.map((c, idx) => {
+        const esPadrino = c.codigo_referido === refPadrino;
+        return `
+          <div class="driver-item ${esPadrino ? 'padrino' : ''}">
+            <div>
+              <strong>#${c.numero_puesto} ${c.nombre}</strong> ${esPadrino ? '⭐ (Tu Padrino)' : (idx === 0 ? '🟢 Turno #1' : '')}
+              <div class="small">${c.vehiculo_modelo} • ${c.vehiculo_placa} • ★ ${c.calificacion_promedio}</div>
+            </div>
+            <span class="badge">${c.estado}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function cargarPerfilPasajero() {
+      const tel = document.getElementById('pasajeroTel').value.trim();
+      if (!tel) return;
+      const { data } = await db.from('pasajeros').select('*').eq('telefono_whatsapp', tel).maybeSingle();
+      if (data) {
+        if (!document.getElementById('pasajeroNombre').value) {
+          document.getElementById('pasajeroNombre').value = data.nombre;
+        }
+        const { data: estadoMillas } = await db.rpc('consultar_estado_millas_pasajero', { p_pasajero_id: data.id });
+        if (estadoMillas && estadoMillas[0]) {
+          const m = estadoMillas[0];
+          cuponesDisponibles = m.cupones_disponibles;
+          const pct = Math.min(100, (m.millas_actuales % 300) / 3);
+          document.getElementById('barraMillas').style.width = `${pct}%`;
+          document.getElementById('textoMillas').innerText = `${Number(m.millas_actuales).toFixed(2)} / 300.00 mi`;
+          document.getElementById('cuponesBadge').innerText = `${cuponesDisponibles} cupones gratis`;
+          document.getElementById('zonaCanje').classList.toggle('hidden', cuponesDisponibles === 0);
+        }
+      }
+    }
+
+    async function solicitarServicio() {
+      const nombre = document.getElementById('pasajeroNombre').value.trim();
+      const tel = document.getElementById('pasajeroTel').value.trim();
+      const origen = document.getElementById('origenTexto').value.trim();
+      const destino = document.getElementById('destinoTexto').value.trim();
+      const km = distanciaKmActual;
+      const usarCupon = document.getElementById('usarCuponCheck').checked;
+
+      if (!nombre || !tel || !origen || !destino || !destinoCoords) {
+        return alert('Por favor marca tu origen y destino en el mapa y completa tu nombre y WhatsApp.');
+      }
+      if (conductoresCache.length === 0) {
+        return alert('No hay conductores disponibles en esta categoría ahora.');
+      }
+
+      const elegido = conductoresCache.find(c => c.codigo_referido === refPadrino && c.estado === 'activo') || conductoresCache[0];
+      const { data: celData } = await db.from('celulas').select('id').eq('codigo', codigoCelula).single();
+      let { data: pasData } = await db.from('pasajeros').select('*').eq('telefono_whatsapp', tel).maybeSingle();
+
+      if (!pasData) {
+        const { data: nuevoPas } = await db.from('pasajeros').insert({
+          nombre,
+          telefono_whatsapp: tel,
+          celula_origen_id: celData.id,
+          chofer_padrino_id: elegido.conductor_id
+        }).select().single();
+        pasData = nuevoPas;
+      }
+
+      let tarifaFinal = parseFloat(document.getElementById('precioTotal').innerText.replace('$', ''));
+      let cuponAplicado = false;
+      if (usarCupon && km < 10) {
+        const { data: okCupon } = await db.rpc('activar_cupon_millas', { p_pasajero_id: pasData.id, p_distancia_km: km });
+        if (okCupon) {
+          tarifaFinal = 0;
+          cuponAplicado = true;
+        }
+      }
+
+      await db.from('viajes').insert({
+        celula_id: celData.id,
+        pasajero_id: pasData.id,
+        conductor_id: elegido.conductor_id,
+        tipo_servicio: categoriaActual,
+        origen_texto: origen,
+        origen_lat: origenCoords.lat,
+        origen_lng: origenCoords.lng,
+        destino_texto: destino,
+        destino_lat: destinoCoords.lat,
+        destino_lng: destinoCoords.lng,
+        distancia_km: km,
+        tarifa_usd: tarifaFinal,
+        pago_con_cupon_millas: cuponAplicado,
+        estado: 'asignado'
+      });
+
+      const linkMapaChofer = `https://www.google.com/maps/dir/?api=1&origin=${origenCoords.lat},${origenCoords.lng}&destination=${destinoCoords.lat},${destinoCoords.lng}&travelmode=driving`;
+      const msg = encodeURIComponent(
+        `¡Hola ${elegido.nombre}! Solicito servicio *HiGO* (${categoriaActual.toUpperCase()}):\n` +
+        `👤 Pasajero: ${nombre}\n` +
+        `📍 Origen: ${origen}\n` +
+        `🏁 Destino: ${destino}\n` +
+        `📏 Distancia real: ${km} km\n` +
+        `💵 Tarifa: ${cuponAplicado ? 'GRATIS (Cupón 300 Millas)' : '$' + tarifaFinal.toFixed(2)}\n` +
+        `🗺️ Abrir ruta GPS: ${linkMapaChofer}`
+      );
+      window.open(`https://wa.me/${elegido.telefono_whatsapp}?text=${msg}`, '_blank');
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js');
+    }
+    usarMiGPS();
+    recalcularTarifa();
+    cargarConductores();
+  </script>
+</body>
+</html>
